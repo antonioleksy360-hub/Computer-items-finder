@@ -17,7 +17,7 @@ def run_search(shop, model_name):
 
 with st.sidebar:
     st.header("Czego szukasz?")
-    model_name = st.selectbox("Karta graficzna", [m["name"] for m in catalog.MODELS], index=2)
+    model_name = st.selectbox("Karta graficzna", [m["name"] for m in catalog.MODELS], index=3)
     model = catalog.BY_NAME[model_name]
 
     base = model["base"]
@@ -26,6 +26,8 @@ with st.sidebar:
         value=int(base * 1.3) // 50 * 50, step=50, key=f"price_{model_name}",
     )
     lo = 0
+    cooling = st.selectbox("Chłodzenie", ["Dowolne", "3 wentylatory (triple)", "2 wentylatory (dual)"],
+                           help="Filtr działa po słowach w nazwie produktu, np. TRIPLE, TRIO, WINDFORCE, DUAL.")
     chosen = st.multiselect("Sklepy", list(shops.SHOPS), default=list(shops.SHOPS))
     if st.button("🔄 Szukaj od nowa"):
         st.cache_data.clear()
@@ -47,6 +49,9 @@ with st.spinner("Przeszukuję sklepy..."):
             problems.append(f"**{shop}**: błąd pobierania ({e}).")
 
 df = pd.DataFrame(rows, columns=["shop", "title", "price", "url"])
+effective_cooling = model.get("cooling", cooling)
+if effective_cooling != "Dowolne" and not df.empty:
+    df = df[df["title"].map(lambda t: catalog.cooling_ok(t, effective_cooling)).astype(bool)]
 in_range = df[(df["price"] >= lo) & (df["price"] <= hi)].sort_values("price")
 
 c1, c2, c3 = st.columns(3)
