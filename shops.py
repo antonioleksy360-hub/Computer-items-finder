@@ -6,7 +6,6 @@ szuka linków, w których nazwie jest karta graficzna, i bierze cenę z najbliż
 Jeśli sklep ładuje wyniki JavaScriptem albo blokuje boty - dostaniesz komunikat
 i trzeba dopisać dla niego osobną obsługę (np. Playwright).
 """
-import random
 import re
 from urllib.parse import quote_plus, urljoin
 
@@ -36,16 +35,26 @@ PRICE_RE = re.compile(
 GPU_WORDS = re.compile(r"RTX|\bRX\b|ARC|GEFORCE|RADEON", re.I)
 
 
-def parse_prices(text):
+AFTER_RE = re.compile(r"^\s{0,2}(?:/\s?m|mies|mc\b|rat)", re.I)
+BEFORE_RE = re.compile(r"(?:\d\s?[x×]\s*|\brat\w*:?\s*)$", re.I)
+
+
+def parse_prices(text, min_price=300):
+    """Zwraca ceny z tekstu, pomijając raty i kwoty zbyt niskie jak na ten produkt."""
     prices = []
-    for whole, dec in PRICE_RE.findall(text):
+    for m in PRICE_RE.finditer(text):
+        whole, dec = m.group(1), m.group(2)
+        before = text[max(0, m.start() - 8): m.start()]
+        after = text[m.end(): m.end() + 8]
+        if AFTER_RE.search(after) or BEFORE_RE.search(before):
+            continue
         value = int(re.sub(r"\D", "", whole)) + (int(dec.ljust(2, "0")) / 100 if dec else 0)
-        if value >= 300:  # odsiewa raty "od 85 zł/mies." itp.
+        if value >= min_price:
             prices.append(value)
     return prices
 
 
-def parse_listing(html, base_url, shop):
+def parse_listing(html, base_url, shop, min_price=300):
     soup = BeautifulSoup(html, "html.parser")
     offers = {}
     for a in soup.find_all("a", href=True):
@@ -57,7 +66,7 @@ def parse_listing(html, base_url, shop):
             node = node.parent
             if node is None:
                 break
-            prices = parse_prices(node.get_text(" ", strip=True))
+            prices = parse_prices(node.get_text(" ", strip=True), min_price)
             if prices:
                 break
         if not prices:
@@ -73,25 +82,9 @@ def _live(shop, model):
     url = SHOPS[shop].format(q=quote_plus(model["line"]))
     resp = requests.get(url, headers=HEADERS, timeout=20)
     resp.raise_for_status()
-    return parse_listing(resp.text, url, shop)
+    offers = parse_listing(resp.text, url, shop, min_price=model["base"] * 0.5)
+    return [o for o in offers if o["price"] <= model["base"] * 3]
 
 
-def _demo(shop, model):
-    rnd = random.Random(f"{shop}-{model['name']}")
-    prefix = "GeForce " if "RTX" in model["line"] else "Radeon " if "RX" in model["line"] else "Intel "
-    offers = []
-    for brand, tail in rnd.sample(
-        [("ASUS", "DUAL OC"), ("MSI", "VENTUS 2X"), ("Gigabyte", "WINDFORCE OC"),
-         ("Palit", "Infinity 2"), ("Sapphire", "PULSE"), ("Gainward", "Python")], 3):
-        price = round(model["base"] * rnd.uniform(0.9, 1.25), 2)
-        offers.append({
-            "shop": f"{shop} (demo)",
-            "title": f"{brand} {prefix}{model['line']} {model['vram']}GB {tail}",
-            "price": price,
-            "url": "https://example.com/",
-        })
-    return offers
-
-
-def search(shop, model, demo=False):
-    return _demo(shop, model) if demo else _live(shop, model)
+def search(shop, model):
+    return _live(shop, model)

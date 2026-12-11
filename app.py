@@ -9,9 +9,9 @@ st.title("🎮 Wyszukiwarka kart graficznych")
 
 
 @st.cache_data(ttl=900, show_spinner=False)
-def run_search(shop, model_name, demo):
+def run_search(shop, model_name):
     model = catalog.BY_NAME[model_name]
-    offers = shops.search(shop, model, demo)
+    offers = shops.search(shop, model)
     return [o for o in offers if catalog.matches(o["title"], model)], len(offers)
 
 
@@ -27,7 +27,6 @@ with st.sidebar:
     )
     lo = 0
     chosen = st.multiselect("Sklepy", list(shops.SHOPS), default=list(shops.SHOPS))
-    demo = st.toggle("Dane demo (wymyślone oferty)", value=False)
     if st.button("🔄 Szukaj od nowa"):
         st.cache_data.clear()
 
@@ -39,16 +38,13 @@ rows, problems, total_found = [], [], 0
 with st.spinner("Przeszukuję sklepy..."):
     for shop in chosen:
         try:
-            offers, seen = run_search(shop, model_name, demo)
+            offers, seen = run_search(shop, model_name)
             total_found += seen
             rows += offers
             if not offers:
                 problems.append(f"**{shop}**: brak pasujących ofert (znaleziono {seen} produktów).")
         except Exception as e:
             problems.append(f"**{shop}**: błąd pobierania ({e}).")
-
-if demo:
-    st.warning("Tryb demo: to wymyślone oferty, linki nigdzie nie prowadzą.")
 
 df = pd.DataFrame(rows, columns=["shop", "title", "price", "url"])
 in_range = df[(df["price"] >= lo) & (df["price"] <= hi)].sort_values("price")
@@ -85,4 +81,4 @@ if problems:
         for p in problems:
             st.markdown("- " + p)
         st.caption("Jeśli sklep nic nie zwraca, może blokować boty albo ładować wyniki "
-                   "przez JavaScript. Sprawdź tryb demo, żeby zobaczyć, jak działa reszta aplikacji.")
+                   "przez JavaScript.")
