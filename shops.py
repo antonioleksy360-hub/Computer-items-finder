@@ -79,7 +79,7 @@ def parse_listing(html, base_url, shop, min_price=300):
 
 
 def _live(shop, model):
-    url = SHOPS[shop].format(q=quote_plus(model["line"]))
+    url = SHOPS[shop].format(q=quote_plus("karta graficzna " + model["line"]))
     resp = requests.get(url, headers=HEADERS, timeout=20)
     resp.raise_for_status()
     offers = parse_listing(resp.text, url, shop, min_price=model["base"] * 0.5)
